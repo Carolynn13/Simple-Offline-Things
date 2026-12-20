@@ -1,0 +1,10 @@
+{
+  "name": "Simple Offline Things",
+  "short_name": "Offline Things",
+  "description": "54 Feierabend-Karten für Eric von Caro",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1e293b",
+  "theme_color": "#4f5b93",
+  "orientation": "portrait"
+}
