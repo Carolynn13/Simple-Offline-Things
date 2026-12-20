@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feierabend-Karten • SIMPLE OFFLINE THINGS</title>
+    <!-- Tailwind CSS für responsives, modernes Design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        cream: '#FAF6F0',
+                        sand: '#EFE6D8',
+                        terracotta: '#C86D51',
+                        'terracotta-dark': '#A8543B',
+                        forest: '#2C3E35',
+                        'forest-light': '#435B4E',
+                        amber: '#D99B52',
+                        charcoal: '#2D2A26',
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            background-color: #FAF6F0;
+            color: #2D2A26;
+            background-image: radial-gradient(#E5DAC9 0.7px, transparent 0.7px);
+            background-size: 24px 24px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 3D-Kartenflip-Animation */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.75s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .is-flipped .card-inner { transform: rotateY(180deg); }
+
+        .card-shadow {
+            box-shadow: 0 18px 38px -12px rgba(44, 62, 53, 0.22), 0 4px 12px -4px rgba(44, 62, 53, 0.08);
+        }
+        .card-shadow-sm {
+            box-shadow: 0 8px 20px -8px rgba(44, 62, 53, 0.16);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+
+        .drag-active {
+            border-color: #C86D51 !important;
+            background-color: #F4E7DF !important;
+            transform: scale(1.01);
+        }
+
+        /* 3D-Kartenbox / Verpackungs-Design */
+        .tuck-box {
+            box-shadow:
+                10px 14px 0px -2px #1F2D26,
+                10px 14px 0px -1px rgba(217, 155, 82, 0.25),
+                0 28px 60px -12px rgba(20, 30, 25, 0.55);
+            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .tuck-box:hover {
+            transform: translateY(-6px) rotate(-0.8deg);
+        }
+
+        #packaging-overlay {
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+        #packaging-overlay.box-overlay-closing {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(1.04);
+        }
+
+        /* Moderner Indigo-Mint Verlauf für die 54 Karten */
+        .card-gradient-default {
+            background: linear-gradient(135deg, #4f5b93 0%, #6884b5 48%, #a8e6cf 100%);
+        }
+        .card-gradient-front {
+            background: linear-gradient(160deg, #4f5b93 0%, #5e72a8 55%, #84c9be 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- ========================================= -->
+    <!-- DIGITALE VERPACKUNG / START-WIDGET        -->
+    <!-- ========================================= -->
+    <div id="packaging-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-5 bg-forest/95 backdrop-blur-md">
+        <div class="flex flex-col items-center max-w-sm w-full animate-fade-in">
+            <!-- Die Karten-Schachtel -->
+            <button id="packaging-box-btn" type="button" onclick="window.openBox()" class="tuck-box relative z-[100] w-full max-w-[300px] aspect-[2.5/3.6] rounded-[26px] overflow-hidden bg-[#26362E] border-2 border-amber/35 text-cream flex flex-col items-center justify-between p-7 text-center cursor-pointer pointer-events-auto focus:outline-none">
+                <div id="packaging-cover-slot" class="absolute inset-0"></div>
+                <div id="packaging-default-content" class="relative z-10 w-full h-full flex flex-col items-center justify-between py-2">
+                    <div class="w-12 h-1 rounded-full bg-cream/20 mb-1"></div>
+                    <div class="flex flex-col items-center my-auto space-y-5">
+                        <div class="text-[10px] tracking-[0.28em] uppercase text-amber/90 font-semibold">54 Cards • Edition</div>
+                        <h2 class="font-serif text-4xl sm:text-[42px] font-bold leading-[1.02] tracking-tight text-cream uppercase">
+                            Simple<br>Offline<br>Things
+                        </h2>
+                        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cream/10 border border-cream/20 text-[11px] font-semibold tracking-[0.18em] uppercase text-amber">
+                            <i class="ph-fill ph-airplane-tilt text-sm"></i>
+                            Airplane Mode On
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-cream/60 tracking-widest uppercase">Für Eric von Caro</div>
+                </div>
+            </button>
+
+            <!-- Button zum Öffnen der Box -->
+            <button id="open-box-btn" type="button" onclick="event.stopPropagation(); window.openBox();" class="mt-8 relative z-[100] w-full max-w-[260px] py-3.5 px-6 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white font-medium shadow-xl hover:shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer pointer-events-auto">
+                <i class="ph-bold ph-package text-lg"></i>
+                Box öffnen
+            </button>
+            <p class="mt-3 text-xs text-cream/60 text-center">Tippe auf die Verpackung, um dein Deck zu starten</p>
+        </div>
+    </div>
+
+    <!-- Toast / Benachrichtigungen -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header / Navigation -->
+    <header class="sticky top-0 z-30 bg-cream/90 backdrop-blur-md border-b border-sand">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <button type="button" onclick="switchTab('daily')" class="flex items-center gap-2.5 text-left group">
+                <div class="w-9 h-9 rounded-xl bg-forest text-cream flex items-center justify-center shadow-sm group-hover:bg-terracotta transition-colors">
+                    <i class="ph-fill ph-sparkle text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-serif font-semibold text-base sm:text-lg leading-tight text-forest">Feierabend-Karten</h1>
+                    <p class="text-[11px] text-forest-light hidden sm:block">54 Impulse für nach der Arbeit</p>
+                </div>
+            </button>
+
+            <nav class="hidden md:flex items-center gap-1 bg-sand/70 p-1 rounded-2xl">
+                <button type="button" data-tab="daily" onclick="switchTab('daily')" class="nav-btn px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5">
+                    <i class="ph ph-sun-horizon text-base"></i> Karte des Tages
+                </button>
+                <button type="button" data-tab="gallery" onclick="switchTab('gallery')" class="nav-btn px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5">
+                    <i class="ph ph-squares-four text-base"></i> Alle 54 Karten
+                </button>
+                <button type="button" data-tab="info" onclick="switchTab('info')" class="nav-btn px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5">
+                    <i class="ph ph-book-open text-base"></i> Über das Deck
+                </button>
+                <button type="button" data-tab="manage" onclick="switchTab('manage')" class="nav-btn px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5">
+                    <i class="ph ph-upload-simple text-base"></i> Verwalten
+                </button>
+            </nav>
+
+            <div class="flex items-center gap-2">
+                <button id="header-airplane-btn" type="button" onclick="window.showBox()" title="Verpackung anzeigen" class="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase px-2.5 py-1.5 rounded-full bg-forest text-amber hover:bg-forest-light transition-colors shadow-sm cursor-pointer">
+                    <i class="ph-fill ph-airplane-tilt text-sm"></i>
+                    <span class="hidden sm:inline">Airplane Mode On</span>
+                    <span class="sm:hidden">Offline</span>
+                </button>
+                <span id="header-done-badge" title="Erledigte Karten" class="text-xs font-medium px-2.5 py-1 rounded-full bg-sand text-forest border border-[#E0D4C3] flex items-center gap-1">
+                    <i class="ph-bold ph-check-circle text-[#4f5b93]"></i>
+                    <span>0 / 54</span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hauptbereich -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 md:pb-12">
+
+        <!-- TAB 1: KARTE DES TAGES -->
+        <section id="tab-daily" class="tab-section animate-fade-in">
+            <div class="text-center max-w-xl mx-auto mb-6 sm:mb-8">
+                <p id="greeting-text" class="text-xs uppercase tracking-widest text-terracotta font-semibold mb-1.5">Schönen Feierabend</p>
+                <h2 class="font-serif text-2xl sm:text-4xl font-semibold text-forest mb-2">Deine Karte für heute</h2>
+                <p class="text-sm sm:text-base text-forest-light">
+                    Tippe auf die Karte, um sie umzudrehen – oder zieh dir eine neue Inspiration für deinen Nachmittag.
+                </p>
+            </div>
+
+            <div class="flex flex-col items-center">
+                <div id="daily-card-wrapper" class="perspective-1000 w-full max-w-[330px] sm:max-w-[360px] aspect-[2.5/3.5] cursor-pointer select-none" onclick="toggleDailyFlip()">
+                    <div class="card-inner relative w-full h-full transform-style-3d">
+                        <!-- Vorderseite -->
+                        <div class="backface-hidden absolute inset-0 rounded-[28px] overflow-hidden card-shadow bg-forest border-4 border-cream">
+                            <div id="daily-card-back" class="w-full h-full flex flex-col items-center justify-center relative"></div>
+                        </div>
+                        <!-- Rückseite -->
+                        <div class="backface-hidden rotate-y-180 absolute inset-0 rounded-[28px] overflow-hidden card-shadow bg-white border-4 border-cream">
+                            <div id="daily-card-front" class="w-full h-full flex flex-col items-center justify-center relative"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 h-6 text-center">
+                    <span id="daily-card-label" class="text-sm font-medium text-forest-light"></span>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center justify-center gap-3 w-full max-w-md">
+                    <button type="button" onclick="drawRandomCard()" class="flex-1 min-w-[170px] py-3.5 px-5 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white font-medium shadow-md hover:shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
+                        <i class="ph-bold ph-shuffle text-lg"></i>
+                        Neue Zufallskarte
+                    </button>
+                    <button type="button" onclick="toggleDailyFlip()" class="py-3.5 px-5 rounded-2xl bg-sand hover:bg-[#E5DAC9] text-forest font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
+                        <i class="ph-bold ph-arrows-clockwise text-lg"></i>
+                        <span id="flip-btn-text">Umdrehen</span>
+                    </button>
+                    <button type="button" id="daily-done-btn" onclick="toggleDailyDone()" class="w-full py-2.5 px-5 rounded-2xl bg-white border border-sand hover:border-[#4f5b93] text-forest font-medium text-sm transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm">
+                        <i class="ph ph-check-circle text-lg"></i>
+                        <span id="daily-done-text">Als erledigt markieren</span>
+                    </button>
+                </div>
+
+                <!-- Fortschrittsanzeige -->
+                <div class="mt-6 w-full max-w-[330px] sm:max-w-[360px] bg-white/80 rounded-2xl p-3.5 border border-sand shadow-sm">
+                    <div class="flex items-center justify-between text-xs font-medium text-forest mb-1.5">
+                        <span>Dein Fortschritt</span>
+                        <span id="daily-progress-text">0 von 54 erledigt</span>
+                    </div>
+                    <div class="w-full h-2 bg-sand rounded-full overflow-hidden">
+                        <div id="daily-progress-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #4f5b93, #a8e6cf);"></div>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex items-center gap-4 text-xs sm:text-sm text-forest-light">
+                    <button type="button" onclick="openInfoCardTab()" class="underline decoration-terracotta/50 hover:text-terracotta transition-colors">
+                        Zeig mir die Erklärungskarte
+                    </button>
+                    <span>•</span>
+                    <button type="button" onclick="switchTab('gallery')" class="underline decoration-terracotta/50 hover:text-terracotta transition-colors">
+                        Lieber selbst aussuchen
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: ALLE 54 KARTEN -->
+        <section id="tab-gallery" class="tab-section hidden animate-fade-in">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+                <div>
+                    <p class="text-xs uppercase tracking-widest text-terracotta font-semibold mb-1">Karten-Übersicht</p>
+                    <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-forest">Alle 54 Karten</h2>
+                    <p class="text-sm text-forest-light mt-1">Such dir einfach das aus, worauf du heute Lust hast oder was zum Wetter passt.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="drawRandomAndOpenModal()" class="px-4 py-2.5 rounded-xl bg-forest text-cream hover:bg-forest-light text-sm font-medium transition-all flex items-center gap-2 whitespace-nowrap">
+                        <i class="ph ph-magic-wand text-base"></i> Überrasch mich
+                    </button>
+                </div>
+            </div>
+
+            <div class="relative mb-4">
+                <i class="ph ph-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-forest-light text-lg"></i>
+                <input id="gallery-search" type="text" oninput="renderGallery()" placeholder="Karte suchen (z. B. Wald, Gitarre, Kaffee, Foto...)" class="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border border-sand focus:border-[#4f5b93] focus:outline-none text-sm text-forest shadow-sm transition-colors">
+            </div>
+
+            <div id="category-chips" class="flex items-center gap-2 overflow-x-auto pb-2 mb-4 no-scrollbar"></div>
+
+            <div class="flex items-center justify-between text-xs text-forest-light mb-4 pb-3 border-b border-sand">
+                <span id="gallery-summary-text">Lade Karten...</span>
+                <span id="gallery-done-summary" class="font-medium text-[#4f5b93]">0 erledigt</span>
+            </div>
+
+            <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-5"></div>
+        </section>
+
+        <!-- TAB 3: ÜBER DAS DECK -->
+        <section id="tab-info" class="tab-section hidden animate-fade-in">
+            <div class="text-center max-w-xl mx-auto mb-8">
+                <p class="text-xs uppercase tracking-widest text-terracotta font-semibold mb-1">Für Eric von Caro</p>
+                <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-forest">Über dieses Deck</h2>
+                <p class="text-sm text-forest-light mt-1">Hier findest du das Deckblatt und die persönliche Erklärungskarte.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-3xl mx-auto">
+                <div class="flex flex-col items-center">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-forest-light mb-3">1. Deckblatt</span>
+                    <div id="info-cover-container" onclick="openSpecialInModal('cover')" class="w-full max-w-[300px] aspect-[2.5/3.5] rounded-[24px] overflow-hidden card-shadow bg-forest border-4 border-cream cursor-pointer hover:scale-[1.02] transition-transform"></div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-forest-light mb-3">2. Erklärungskarte</span>
+                    <div id="info-explanation-container" onclick="openSpecialInModal('info')" class="w-full max-w-[300px] aspect-[2.5/3.5] rounded-[24px] overflow-hidden card-shadow bg-white border-4 border-cream cursor-pointer hover:scale-[1.02] transition-transform"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: VERWALTEN -->
+        <section id="tab-manage" class="tab-section hidden animate-fade-in">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+                <div>
+                    <p class="text-xs uppercase tracking-widest text-terracotta font-semibold mb-1">Einrichten & Backup</p>
+                    <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-forest">Karten verwalten</h2>
+                    <p class="text-sm text-forest-light mt-1">Lade optional eigene Bilder hoch. Alles wird lokal im Browser gespeichert.</p>
+                </div>
+            </div>
+
+            <div class="bg-forest text-cream rounded-3xl p-5 sm:p-6 mb-8 card-shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="max-w-lg">
+                        <h3 class="font-serif text-lg font-semibold flex items-center gap-2">
+                            <i class="ph ph-gift text-amber text-xl"></i> Deck speichern & verschenken
+                        </h3>
+                        <p class="text-xs sm:text-sm text-cream/80 mt-1">
+                            Exportiere dein komplettes Deck als Backup-Datei (.json) oder importiere eine gespeicherte Datei.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button type="button" onclick="exportDeck()" class="px-4 py-2.5 rounded-xl bg-amber hover:bg-[#c98c44] text-forest font-semibold text-sm transition-all flex items-center gap-2">
+                            <i class="ph-bold ph-download-simple"></i> Deck exportieren
+                        </button>
+                        <label class="px-4 py-2.5 rounded-xl bg-cream/15 hover:bg-cream/25 text-cream font-medium text-sm transition-all flex items-center gap-2 cursor-pointer border border-cream/20">
+                            <i class="ph-bold ph-upload-simple"></i> Importieren
+                            <input type="file" accept=".json,application/json" class="hidden" onchange="importDeck(event)">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="font-serif text-xl font-semibold text-forest mb-4">Die 2 Deckkarten</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-10">
+                <div class="bg-white rounded-3xl p-5 border border-sand card-shadow-sm flex items-center gap-4">
+                    <div id="manage-cover-preview" class="w-20 h-28 rounded-xl overflow-hidden bg-forest flex-shrink-0 border border-sand flex items-center justify-center text-cream/50 text-xs text-center p-1"></div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-semibold text-forest text-sm sm:text-base">Deckblatt</h4>
+                        <p class="text-xs text-forest-light mb-3">Die Vorderseite der Verpackung & Deck-Übersicht.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="px-3 py-1.5 rounded-lg bg-sand hover:bg-[#E5DAC9] text-forest text-xs font-medium cursor-pointer transition-colors">
+                                Bild wählen
+                                <input type="file" accept="image/*" class="hidden" onchange="handleSpecialUpload(event, 'cover')">
+                            </label>
+                            <button type="button" onclick="removeSpecialCard('cover')" class="px-2.5 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-50 transition-colors">
+                                Entfernen
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-3xl p-5 border border-sand card-shadow-sm flex items-center gap-4">
+                    <div id="manage-info-preview" class="w-20 h-28 rounded-xl overflow-hidden bg-sand flex-shrink-0 border border-sand flex items-center justify-center text-forest-light text-xs text-center p-1"></div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-semibold text-forest text-sm sm:text-base">Erklärungskarte</h4>
+                        <p class="text-xs text-forest-light mb-3">Optionales eigenes Bild für die Erklärungskarte.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="px-3 py-1.5 rounded-lg bg-sand hover:bg-[#E5DAC9] text-forest text-xs font-medium cursor-pointer transition-colors">
+                                Bild wählen
+                                <input type="file" accept="image/*" class="hidden" onchange="handleSpecialUpload(event, 'info')">
+                            </label>
+                            <button type="button" onclick="removeSpecialCard('info')" class="px-2.5 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-50 transition-colors">
+                                Entfernen
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="font-serif text-xl font-semibold text-forest">Die 54 Aktivitätskarten</h3>
+                    <p id="manage-count-text" class="text-xs text-forest-light">54 von 54 Karten geladen</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="loadSampleCards()" class="px-3 py-1.5 rounded-xl bg-sand hover:bg-[#E5DAC9] text-forest text-xs font-medium transition-colors">
+                        Standard-54 laden
+                    </button>
+                    <button type="button" onclick="askClearAllCards()" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium transition-colors">
+                        Alle leeren
+                    </button>
+                </div>
+            </div>
+
+            <div id="drop-zone" class="border-2 border-dashed border-[#D6C7B2] bg-white/70 rounded-3xl p-8 text-center transition-all mb-8 cursor-pointer" onclick="document.getElementById('bulk-file-input').click()">
+                <div class="w-12 h-12 rounded-2xl bg-sand text-terracotta mx-auto mb-3 flex items-center justify-center">
+                    <i class="ph-bold ph-images text-2xl"></i>
+                </div>
+                <p class="font-medium text-forest text-sm sm:text-base">Eigene Bilder hierher ziehen oder klicken zum Auswählen</p>
+                <p class="text-xs text-forest-light mt-1">Du kannst mehrere oder alle 54 Bilder auf einmal hochladen (JPG, PNG, WebP).</p>
+                <input id="bulk-file-input" type="file" accept="image/*" multiple class="hidden" onchange="handleBulkUpload(event)">
+            </div>
+
+            <!-- KI-Kartengenerator (schaltbar nach Wunsch) -->
+            <div id="ai-generator-panel" class="bg-white rounded-3xl p-5 sm:p-6 border border-sand card-shadow-sm mb-8">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-8 h-8 rounded-xl card-gradient-default text-white flex items-center justify-center shadow-sm">
+                                <i class="ph-fill ph-sparkle text-base"></i>
+                            </span>
+                            <h4 class="font-serif text-lg font-semibold text-forest">KI-Kartengenerator</h4>
+                        </div>
+                        <p class="text-xs sm:text-sm text-forest-light mt-1">
+                            Erstellt nach und nach neue Feierabend-Karten im gleichen Indigo-zu-Mint-Design – weg vom Bildschirm, hin zu Hobbys, Bewegung, Kreativität oder bewusster Ruhe (auch für dunkle Nachmittage).
+                        </p>
+                    </div>
+
+                    <!-- Toggle / Schalter 'KI-Kartengenerator aktiv' -->
+                    <label for="ai-generator-toggle" class="inline-flex items-center gap-3 cursor-pointer select-none bg-sand/70 px-3.5 py-2 rounded-2xl border border-[#E0D4C3] self-start sm:self-auto">
+                        <input id="ai-generator-toggle" type="checkbox" class="sr-only peer" onchange="toggleAiGenerator(this.checked)">
+                        <div class="relative w-11 h-6 bg-[#CFC2AE] peer-focus:outline-none rounded-full peer peer-checked:bg-[#4f5b93] transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+                        <span id="ai-toggle-label" class="text-xs sm:text-sm font-semibold text-forest">KI-Kartengenerator aktiv</span>
+                    </label>
+                </div>
+
+                <div id="ai-generator-controls" class="mt-5 pt-5 border-t border-sand flex flex-col sm:flex-row items-stretch sm:items-center gap-3 hidden">
+                    <div class="flex-1">
+                        <label for="ai-topic-input" class="sr-only">Optionales Thema oder Wunsch-Stichwort</label>
+                        <input id="ai-topic-input" type="text" placeholder="Optionales Wunsch-Stichwort (z. B. Regen, Gitarre, Abendlicht, Kochen)..." class="w-full px-4 py-3 rounded-2xl bg-cream/70 border border-sand focus:border-[#4f5b93] focus:outline-none text-sm text-forest">
+                    </div>
+                    <button id="generate-next-card-btn" type="button" onclick="generateNextAiCard()" class="px-5 py-3 rounded-2xl card-gradient-default hover:opacity-95 text-white font-semibold text-sm shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer">
+                        <i class="ph-bold ph-magic-wand text-base"></i>
+                        <span>weitere Karte generieren</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="manage-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"></div>
+        </section>
+    </main>
+
+    <!-- Untere Navigation für Mobilgeräte -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-cream/95 backdrop-blur-md border-t border-sand px-2 py-2">
+        <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
+            <button type="button" data-tab="daily" onclick="switchTab('daily')" class="nav-btn-mobile flex flex-col items-center py-1.5 px-1 rounded-xl text-[11px] font-medium transition-colors">
+                <i class="ph ph-sun-horizon text-xl mb-0.5"></i><span>Heute</span>
+            </button>
+            <button type="button" data-tab="gallery" onclick="switchTab('gallery')" class="nav-btn-mobile flex flex-col items-center py-1.5 px-1 rounded-xl text-[11px] font-medium transition-colors">
+                <i class="ph ph-squares-four text-xl mb-0.5"></i><span>Alle</span>
+            </button>
+            <button type="button" data-tab="info" onclick="switchTab('info')" class="nav-btn-mobile flex flex-col items-center py-1.5 px-1 rounded-xl text-[11px] font-medium transition-colors">
+                <i class="ph ph-book-open text-xl mb-0.5"></i><span>Deck</span>
+            </button>
+            <button type="button" data-tab="manage" onclick="switchTab('manage')" class="nav-btn-mobile flex flex-col items-center py-1.5 px-1 rounded-xl text-[11px] font-medium transition-colors">
+                <i class="ph ph-upload-simple text-xl mb-0.5"></i><span>Upload</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Modal / Lightbox -->
+    <div id="card-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-charcoal/80 backdrop-blur-sm p-4" onclick="closeModal(event)">
+        <div class="relative w-full max-w-sm flex flex-col items-center animate-fade-in" onclick="event.stopPropagation()">
+            <button type="button" onclick="forceCloseModal()" class="absolute -top-12 right-0 w-10 h-10 rounded-full bg-cream/90 hover:bg-white text-forest flex items-center justify-center shadow-lg transition-transform active:scale-90">
+                <i class="ph-bold ph-x text-lg"></i>
+            </button>
+            <div id="modal-card-content" class="w-full aspect-[2.5/3.5] rounded-[28px] overflow-hidden card-shadow bg-white border-4 border-cream flex items-center justify-center"></div>
+            <div class="mt-4 flex flex-col gap-3 w-full px-1 text-cream">
+                <button type="button" id="modal-done-btn" onclick="toggleModalDone()" class="w-full py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 transition-all flex items-center justify-center gap-2 text-sm font-medium">
+                    <i class="ph ph-check-circle text-lg"></i>
+                    <span id="modal-done-text">Als erledigt markieren</span>
+                </button>
+                <div class="flex items-center justify-between w-full">
+                    <button type="button" id="modal-prev-btn" onclick="navigateModal(-1)" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 transition-colors flex items-center gap-1 text-sm">
+                        <i class="ph-bold ph-caret-left"></i> Zurück
+                    </button>
+                    <span id="modal-card-title" class="text-sm font-medium text-center truncate px-2"></span>
+                    <button type="button" id="modal-next-btn" onclick="navigateModal(1)" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 transition-colors flex items-center gap-1 text-sm">
+                        Weiter <i class="ph-bold ph-caret-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bestätigungs-Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-charcoal/60 backdrop-blur-sm p-4">
+        <div class="bg-cream rounded-3xl p-6 max-w-sm w-full card-shadow border border-sand">
+            <h3 id="confirm-title" class="font-serif text-xl font-semibold text-forest mb-2">Bist du sicher?</h3>
+            <p id="confirm-message" class="text-sm text-forest-light mb-6"></p>
+            <div class="flex justify-end gap-2.5">
+                <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-sand text-forest text-sm font-medium hover:bg-[#E5DAC9] transition-colors">Abbrechen</button>
+                <button type="button" id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-terracotta text-white text-sm font-medium hover:bg-terracotta-dark transition-colors">Ja, fortfahren</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lade-Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-charcoal/50 backdrop-blur-sm p-4">
+        <div class="bg-cream rounded-3xl px-8 py-6 flex flex-col items-center gap-3 card-shadow">
+            <div class="w-10 h-10 border-4 border-sand border-t-terracotta rounded-full animate-spin"></div>
+            <p id="loading-text" class="text-sm font-medium text-forest">Wird verarbeitet...</p>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // SOFORT VERFÜGBARE BOX-FUNKTIONEN (ohne Abhängigkeiten)
+        // ============================================================
+        window.openBox = function () {
+            const overlay = document.getElementById('packaging-overlay');
+            if (!overlay) return;
+            overlay.style.opacity = '0';
+            overlay.style.pointerEvents = 'none';
+            overlay.classList.add('box-overlay-closing');
+            setTimeout(() => {
+                overlay.style.display = 'none';
+                overlay.classList.add('hidden');
+            }, 350);
+            if (typeof window.switchTab === 'function') {
+                window.switchTab('daily');
+            }
+        };
+
+        window.showBox = function () {
+            const overlay = document.getElementById('packaging-overlay');
+            if (!overlay) return;
+            if (typeof window.renderPackagingBox === 'function') {
+                window.renderPackagingBox();
+            }
+            overlay.classList.remove('hidden', 'box-overlay-closing');
+            overlay.style.display = 'flex';
+            requestAnimationFrame(() => {
+                overlay.style.opacity = '1';
+                overlay.style.pointerEvents = 'auto';
+            });
+        };
+
+        // ============================================================
+        // KONFIGURATION & ALLE 54 VORINSTALLIERTEN KARTEN
+        // ============================================================
+        const MAX_CARDS = 54;
+        const DB_NAME = 'FeierabendKartenDB';
+        const DB_VERSION = 2;
+        const STORE_NAME = 'deckStore';
+        const DONE_STORAGE_KEY = 'simpleOfflineThings_doneCards';
+        const AI_ENABLED_STORAGE_KEY = 'simpleOfflineThings_aiGeneratorEnabled';
+
+        const CATEGORIES = [
+            'Alle',
+            'Draußen & Natur',
+            'Foto & Kreativ',
+            'Musik & Hobby',
+            'Motorrad & Bewegung',
+            'Zuhause & Lesen',
+            'Mindfulness'
+        ];
+
+        const CATEGORY_ICONS = {
+            'Draußen & Natur': 'ph-tree',
+            'Foto & Kreativ': 'ph-camera',
+            'Musik & Hobby': 'ph-guitar',
+            'Motorrad & Bewegung': 'ph-person-simple-run',
+            'Zuhause & Lesen': 'ph-book-open',
+            'Mindfulness': 'ph-lotus'
+        };
+
+        // Themenbezogener Ideenpool für den lokalen Fallback (vermeidet Duplikate & passt zum Deck)
+        const LOCAL_AI_IDEAS = [
+            { title: 'KERZENLICHT & RUHE', text: 'Mach das grelle Licht aus, zünde eine Kerze an und verbring eine halbe Stunde ganz ohne Bildschirm.', category: 'Mindfulness' },
+            { title: 'NEUER LIEBLINGSTEE', text: 'Probier eine Teesorte aus dem Schrank, die du lange nicht getrunken hast, und genieß sie ganz in Ruhe.', category: 'Zuhause & Lesen' },
+            { title: 'ABENDHIMMEL BEOBACHTEN', text: 'Geh kurz vor die Tür oder ans offene Fenster und schau, wie sich die Farben am Himmel verändern.', category: 'Draußen & Natur' },
+            { title: 'VINYL ODER ALBUM AM STÜCK', text: 'Leg ein ganzes Album auf oder spiel ein Stück durch und hör bewusst zu, statt nebenbei zu scrollen.', category: 'Musik & Hobby' },
+            { title: 'SCHATTENSPIEL IM LICHT', text: 'Achte bei einer Lampe, Taschenlampe oder Laterne auf spannende Schatten an Wänden und Wegen.', category: 'Foto & Kreativ' },
+            { title: 'DEHNEN NACH DEM SITZEN', text: 'Roll die Schultern zurück und mach zehn Minuten lang sanfte Dehnübungen für Rücken und Nacken.', category: 'Motorrad & Bewegung' },
+            { title: 'REZEPT AUS DEM KOPF', text: 'Koch ein einfaches Abendessen ohne Rezept-App – nur mit Gefühl, Gewürzen und dem, was da ist.', category: 'Zuhause & Lesen' },
+            { title: 'BÜCHEREI-SCHMÖKERN', text: 'Stöbere ein paar Minuten in einem Buchregal oder einer Buchhandlung und blättere in einem Thema, das dich neugierig macht.', category: 'Zuhause & Lesen' },
+            { title: 'REGENLAUSCHEN', text: 'Setz dich mit einer Tasse in der Hand an ein Fenster und hör einfach dem Regen oder Wind zu.', category: 'Mindfulness' },
+            { title: 'KLEINE SKIZZEN-SERIE', text: 'Zeichne drei kleine Dinge aus deinem Zimmer in jeweils zwei Minuten – locker und ohne Anspruch auf Perfektion.', category: 'Foto & Kreativ' },
+            { title: 'GITARREN-RIFF VARIATION', text: 'Nimm ein vertrautes Riff auf der Gitarre und variiere nur den Rhythmus oder die Anschlagstärke.', category: 'Musik & Hobby' },
+            { title: 'DUNKLE GASSEN, WARME FENSTER', text: 'Geh an einem dunklen Nachmittag eine kleine Runde und achte auf das warme Licht in den Fenstern.', category: 'Draußen & Natur' },
+            { title: 'KARTEN-SORTIERPAUSE', text: 'Sortiere ein paar deiner Sammelkarten neu nach Farbe, Motiv oder eigenen Erinnerungen.', category: 'Musik & Hobby' },
+            { title: 'KURZER MOBILITY-FLOW', text: 'Beweg Gelenke, Hüfte und Wirbelsäule für zehn Minuten durch – entspannt und ganz ohne Leistungsdruck.', category: 'Motorrad & Bewegung' },
+            { title: 'BRIEF ODER KARTE SCHREIBEN', text: 'Schreib ein paar ehrliche Zeilen auf Papier – für jemand Besonderen oder einfach als Gedanke für dich selbst.', category: 'Foto & Kreativ' },
+            { title: 'SUPPE ODER EINTOPF ANSETZEN', text: 'Schneide Gemüse in Ruhe und koch dir einen wärmenden Topf für die kühleren Tage.', category: 'Zuhause & Lesen' },
+            { title: 'STILLE STUNDE OHNE WECKER', text: 'Leg das Handy für eine Stunde in ein anderes Zimmer und genieß den Nachmittag komplett offline.', category: 'Mindfulness' },
+            { title: 'NEUE ROUTE AUF DER KARTE', text: 'Fahr mit dem Finger auf einer Karte entlang und such dir einen kleinen Ort für den nächsten freien Nachmittag.', category: 'Motorrad & Bewegung' }
+        ];
+
+        // Alle 54 ursprünglichen Aktivitätskarten aus dem PDF
+        const DEFAULT_54_CARDS = [
+            { id: 'card-01', num: 1, title: 'DER FRÜHE VOGEL', text: 'Steh auf bevor die Stadt erwacht, erlebe den Sonnenaufgang an einem besonderen Ort.', category: 'Draußen & Natur' },
+            { id: 'card-02', num: 2, title: 'DEM WASSER FOLGEN', text: 'Such dir einen Bach oder Fluss und geh ein Stück daran entlang.', category: 'Draußen & Natur' },
+            { id: 'card-03', num: 3, title: 'WALD ZEIT', text: 'Geh eine Runde im Wald spazieren – ganz ohne festes Ziel.', category: 'Draußen & Natur' },
+            { id: 'card-04', num: 4, title: 'WOLKEN KINO', text: 'Leg dich ins Gras und schau, welche Formen du in den Wolken erkennst.', category: 'Draußen & Natur' },
+            { id: 'card-05', num: 5, title: 'FOTO EXPEDITION', text: 'Schnapp dir deine Kamera und finde zehn ungewöhnliche Motive in deiner Umgebung.', category: 'Foto & Kreativ' },
+            { id: 'card-06', num: 6, title: 'LICHT IM DUNKELN', text: 'Geh abends oder zur dunklen Jahreszeit mit deiner Kamera los und halte die Lichter der Stadt/des Himmels fest.', category: 'Foto & Kreativ' },
+            { id: 'card-07', num: 7, title: 'EIN NEUER WEG', text: 'Nimm für deinen nächsten Spaziergang eine Strecke, die du bisher noch nie gegangen bist.', category: 'Draußen & Natur' },
+            { id: 'card-08', num: 8, title: 'FRISCHE LUFT', text: 'Zieh dich warm an und mach einen Spaziergang, auch wenn das Wetter nicht perfekt ist.', category: 'Draußen & Natur' },
+            { id: 'card-09', num: 9, title: 'AUF ZWEI RÄDERN', text: 'Schnapp dir dein Fahrrad und erkunde eine Strecke, die du noch nicht kennst.', category: 'Motorrad & Bewegung' },
+            { id: 'card-10', num: 10, title: 'KLEINE SCHATZ SUCHE', text: 'Such dir einen Geocache in der Umgebung und geh auf Entdeckungstour.', category: 'Draußen & Natur' },
+            { id: 'card-11', num: 11, title: 'SPUREN SUCHE', text: 'Halte bei deinem nächsten Spaziergang Ausschau nach Tierspuren und anderen Zeichen der Natur.', category: 'Draußen & Natur' },
+            { id: 'card-12', num: 12, title: 'NACHT HIMMEL', text: 'Geh nach draußen und schau, welche Sterne oder Sternbilder du entdecken kannst.', category: 'Draußen & Natur' },
+            { id: 'card-13', num: 13, title: 'DER LÄNGERE HEIMWEG', text: 'Nimm heute bewusst einen Umweg und entdecke etwas Neues auf dem Weg.', category: 'Draußen & Natur' },
+            { id: 'card-14', num: 14, title: 'RUNDE UM DEN BLOCK', text: 'Geh einfach los und erkunde, was sich in deiner direkten Umgebung verändert hat.', category: 'Draußen & Natur' },
+            { id: 'card-15', num: 15, title: 'EIN NEUER AKKORD', text: 'Lern einen Gitarrenakkord, den du bisher noch nicht spielen kannst.', category: 'Musik & Hobby' },
+            { id: 'card-16', num: 16, title: 'LIEBLINGS SONG', text: 'Nimm dir deine Gitarre und spiel einen Song, den du schon lange nicht mehr gespielt hast.', category: 'Musik & Hobby' },
+            { id: 'card-17', num: 17, title: 'MUSIK OHNE NOTEN', text: 'Versuch eine kleine Melodie auf der Gitarre zu spielen, ohne vorher nachzuschauen, wie sie geht.', category: 'Musik & Hobby' },
+            { id: 'card-18', num: 18, title: 'KLEINES REPARATUR PROJEKT', text: 'Such dir etwas zu Hause, das repariert oder wieder in Ordnung gebracht werden muss.', category: 'Musik & Hobby' },
+            { id: 'card-19', num: 19, title: 'HÄNDE ANS WERK', text: 'Bau, bastle oder gestalte etwas mit Materialien, die du bereits zu Hause hast.', category: 'Foto & Kreativ' },
+            { id: 'card-20', num: 20, title: 'POKÉMON ZEIT', text: 'Stell aus deinen Pokémon-Karten ein neues Deck zusammen und probier eine andere Strategie aus.', category: 'Musik & Hobby' },
+            { id: 'card-21', num: 21, title: 'KARTEN MIT STORY', text: 'Such deine drei liebsten Pokémon-Karten heraus und überlege, was sie für dich besonders machen.', category: 'Musik & Hobby' },
+            { id: 'card-22', num: 22, title: 'KÜCHEN EXPERIMENT', text: 'Kreiere ein neues Gericht aus Zutaten, die du bereits zu Hause hast.', category: 'Zuhause & Lesen' },
+            { id: 'card-23', num: 23, title: 'KAFFEE WIE IM CAFÉ', text: 'Nimm dir Zeit und bereite dir zu Hause eine richtig gute Kaffeekreation zu.', category: 'Zuhause & Lesen' },
+            { id: 'card-24', num: 24, title: 'MOTORRAD ZEIT', text: 'Wenn Wetter und Straßen es zulassen, schwing dich auf dein Motorrad und fahr einfach eine kleine Runde.', category: 'Motorrad & Bewegung' },
+            { id: 'card-25', num: 25, title: 'TOUR MIT ZIEL', text: 'Such dir einen Ort aus, an dem du noch nie mit dem Motorrad warst und mach ihn zum Ziel deiner nächsten Tour.', category: 'Motorrad & Bewegung' },
+            { id: 'card-26', num: 26, title: 'MOTORRAD PFLEGE', text: 'Gönn deinem Motorrad etwas Aufmerksamkeit und bring es wieder zum Glänzen.', category: 'Motorrad & Bewegung' },
+            { id: 'card-27', num: 27, title: 'ROUTE INS BLAUE', text: 'Schau auf Maps und such dir eine Strecke aus, die du irgendwann mit dem Motorrad fahren möchtest.', category: 'Motorrad & Bewegung' },
+            { id: 'card-28', num: 28, title: 'DER SCHRAUBER TAG', text: 'Schau dir dein Motorrad genauer an und kümmere dich um eine kleine Wartungs- oder Pflegeaufgabe.', category: 'Motorrad & Bewegung' },
+            { id: 'card-29', num: 29, title: 'KLEINE LAUFRUNDE', text: 'Zieh deine Laufschuhe an und dreh eine entspannte Runde - ohne Zeitdruck.', category: 'Motorrad & Bewegung' },
+            { id: 'card-30', num: 30, title: 'EIN ORT, EIN FOTO', text: 'Such dir einen besonderen Ort in deiner Umgebung und halte ihn aus einer ungewöhnlichen Perspektive fest.', category: 'Foto & Kreativ' },
+            { id: 'card-31', num: 31, title: 'NEUE LAUF STRECKE', text: 'Such dir eine Laufstrecke aus, die du bisher noch nicht gelaufen bist.', category: 'Motorrad & Bewegung' },
+            { id: 'card-32', num: 32, title: 'DER KALTE KICK', text: 'Zieh dich warm an und geh bewusst bei frischer Winterluft eine Runde spazieren.', category: 'Draußen & Natur' },
+            { id: 'card-33', num: 33, title: 'ETWAS NEUES KOCHEN', text: 'Such dir ein Gericht aus, das du noch nie selbst gemacht hast und probier dich in der Küche aus.', category: 'Zuhause & Lesen' },
+            { id: 'card-34', num: 34, title: 'EIN NEUES SPIEL', text: 'Hol ein Spiel her, das du lange nicht mehr oder noch gar nicht gespielt hast und ließ dir die Regeln durch.', category: 'Musik & Hobby' },
+            { id: 'card-35', num: 35, title: 'TOURI TAG', text: 'Entdecke Hamburg so, als wärst du zum ersten Mal dort.', category: 'Draußen & Natur' },
+            { id: 'card-36', num: 36, title: 'SOLO SPIELER', text: 'Finde heraus, welche deiner Brettspiele sich auch alleine spielen lassen und probiere eines davon aus.', category: 'Musik & Hobby' },
+            { id: 'card-37', num: 37, title: 'SPIEGEL DER NATUR', text: 'Such dir eine Pfütze, einen See oder eine Fensterscheibe und fotografiere spannende Spiegelungen.', category: 'Foto & Kreativ' },
+            { id: 'card-38', num: 38, title: 'DETAIL VERLIEBT', text: 'Such dir ein alltägliches Objekt und fotografiere es aus fünf verschiedenen Perspektiven.', category: 'Foto & Kreativ' },
+            { id: 'card-39', num: 39, title: 'KLEINE AUSDAUER RUNDE', text: 'Geh laufen und versuche eine Strecke etwas länger durchzuhalten als beim letzten Mal - ohne Zeitdruck.', category: 'Motorrad & Bewegung' },
+            { id: 'card-40', num: 40, title: 'SCHNITZEL JAGD', text: 'Such dir eine kleine Aufgabe für deinen Spaziergang: finde etwas Rundes, etwas Altes und etwas, das dich überrascht.', category: 'Draußen & Natur' },
+            { id: 'card-41', num: 41, title: 'SACH BUCH', text: 'Schlag ein Sachbuch auf, das schon länger ungelesen rumliegt und beschäftige dich mit einem Kapitel.', category: 'Zuhause & Lesen' },
+            { id: 'card-42', num: 42, title: 'SPANISCH FÜR ANFÄNGER', text: 'Schlag dein Spanischbuch auf und lerne ein paar neue Wörter und Sätze.', category: 'Zuhause & Lesen' },
+            { id: 'card-43', num: 43, title: 'BUCH ZEIT', text: 'Such dir ein Buch aus dem Schrank und lies ein paar Kapitel.', category: 'Zuhause & Lesen' },
+            { id: 'card-44', num: 44, title: 'ZEIT SCHRIFTEN ZEIT', text: 'Blätter eine Zeitschrift durch, die darauf wartet gelesen zu werden oder kauf dir eine neue und nimm dir Zeit dafür.', category: 'Zuhause & Lesen' },
+            { id: 'card-45', num: 45, title: 'KLEINE KREATIV PAUSE', text: 'Schnapp dir Papier und Stift und zeichne etwas, das du gerade vor Augen hast.', category: 'Foto & Kreativ' },
+            { id: 'card-46', num: 46, title: 'RÄTSEL SPAR', text: 'Löse ein Kreuzworträtsel, Sudoku oder ein anderes Knobelspiel.', category: 'Zuhause & Lesen' },
+            { id: 'card-47', num: 47, title: 'WISSEN AUS DEM REGAL', text: 'Greif zu einem Sachbuch und ließ etwas über ein Thema, das dich schon immer interessiert hat.', category: 'Zuhause & Lesen' },
+            { id: 'card-48', num: 48, title: '30 TAGE LIEGESTÜTZ', text: 'Starte eine 30-Tages-Liegestützchallenge und steigere dich Schritt für Schritt.', category: 'Motorrad & Bewegung' },
+            { id: 'card-49', num: 49, title: 'PLANK CHALLENGE', text: 'Fordere deine Rumpfmuskulatur heraus und steigere deine Plank-Zeit über 30 Tage.', category: 'Motorrad & Bewegung' },
+            { id: 'card-50', num: 50, title: 'HIIT UP', text: 'Stell dir ein kurzes Intervalltraining aus Übungen zusammen, die du bisher selten machst und die den Puls hochtreiben.', category: 'Motorrad & Bewegung' },
+            { id: 'card-51', num: 51, title: 'KLEINE MATHE CHALLENGE', text: 'Versuche dich an einem kniffligen Logikrätsel oder einer mathematischen Denkaufgabe.', category: 'Zuhause & Lesen' },
+            { id: 'card-52', num: 52, title: 'WISSEN AUS DEM KOPF', text: 'Schreib alles auf, was du über ein Thema weißt, das dich begeistert, und finde heraus, was du noch nicht wusstest.', category: 'Zuhause & Lesen' },
+            { id: 'card-53', num: 53, title: 'KOPF FREI', text: 'Setz dich für zehn Minuten an einen ruhigen Ort, schließ die Augen und konzentriere dich nur auf deine Atmung.', category: 'Mindfulness' },
+            { id: 'card-54', num: 54, title: 'KURZE YOGA AUSZEIT', text: 'Probier ein paar einfache Yoga-Positionen aus und bring etwas Bewegung und Ruhe in deinen Tag.', category: 'Mindfulness' }
+        ];
+
+        // Globaler Zustand
+        let state = {
+            cover: null,
+            info: null,
+            cards: []
+        };
+
+        let doneIds = new Set();
+        let isAiGeneratorEnabled = false;
+        let isGeneratingAiCard = false;
+        let activeCategory = 'Alle';
+        let currentTab = 'daily';
+        let currentDailyIndex = 0;
+        let isDailyFlipped = false;
+        let modalIndex = 0;
+        let modalMode = 'card';
+        let confirmCallback = null;
+
+        // ============================================================
+        // START-VERPACKUNG (Box öffnen / wieder anzeigen)
+        // ============================================================
+        function openBox() {
+            window.openBox();
+        }
+
+        function showPackaging() {
+            window.showBox();
+        }
+
+        function renderPackagingBox() {
+            const coverSlot = document.getElementById('packaging-cover-slot');
+            const defaultContent = document.getElementById('packaging-default-content');
+            if (!coverSlot || !defaultContent) return;
+
+            if (state.cover && state.cover.dataUrl) {
+                coverSlot.innerHTML = `<img src="${state.cover.dataUrl}" alt="SIMPLE OFFLINE THINGS Deckblatt" class="w-full h-full object-cover">`;
+                defaultContent.classList.add('opacity-0', 'pointer-events-none');
+            } else {
+                coverSlot.innerHTML = '';
+                defaultContent.classList.remove('opacity-0', 'pointer-events-none');
+            }
+        }
+
+        // ============================================================
+        // LOCALSTORAGE (Erledigt-Status) & INDEXEDDB (Bilder/Deck)
+        // ============================================================
+        function loadDoneState() {
+            try {
+                const raw = localStorage.getItem(DONE_STORAGE_KEY);
+                if (raw) {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) doneIds = new Set(arr);
+                }
+            } catch (e) {
+                doneIds = new Set();
+            }
+            try {
+                isAiGeneratorEnabled = localStorage.getItem(AI_ENABLED_STORAGE_KEY) === 'true';
+            } catch (e) {
+                isAiGeneratorEnabled = false;
+            }
+        }
+
+        function saveDoneState() {
+            try {
+                localStorage.setItem(DONE_STORAGE_KEY, JSON.stringify(Array.from(doneIds)));
+            } catch (e) {
+                console.warn('localStorage nicht verfügbar', e);
+            }
+        }
+
+        function saveAiGeneratorState() {
+            try {
+                localStorage.setItem(AI_ENABLED_STORAGE_KEY, String(isAiGeneratorEnabled));
+            } catch (e) {
+                console.warn('localStorage nicht verfügbar', e);
+            }
+        }
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) {
+                    reject(new Error('IndexedDB nicht unterstützt'));
+                    return;
+                }
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                };
+                request.onsuccess = (e) => resolve(e.target.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveState() {
+            try {
+                const db = await openDB();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    const req = store.put(state, 'deckState');
+                    req.onsuccess = () => resolve();
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (err) {
+                console.warn('IndexedDB Speicherfehler:', err);
+            }
+        }
+
+        async function loadState() {
+            loadDoneState();
+            try {
+                const db = await openDB();
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const store = tx.objectStore(STORE_NAME);
+                    const req = store.get('deckState');
+                    req.onsuccess = () => {
+                        if (req.result && Array.isArray(req.result.cards) && req.result.cards.length > 0) {
+                            state = req.result;
+                        } else {
+                            state.cards = JSON.parse(JSON.stringify(DEFAULT_54_CARDS));
+                        }
+                        resolve();
+                    };
+                    req.onerror = () => {
+                        state.cards = JSON.parse(JSON.stringify(DEFAULT_54_CARDS));
+                        resolve();
+                    };
+                });
+            } catch (err) {
+                state.cards = JSON.parse(JSON.stringify(DEFAULT_54_CARDS));
+            }
+        }
+
+        // ============================================================
+        // INITIALISIERUNG
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Event-Listener zusätzlich zu Inline-onclick absichern
+            const boxBtn = document.getElementById('packaging-box-btn');
+            const openBtn = document.getElementById('open-box-btn');
+            const airplaneBtn = document.getElementById('header-airplane-btn');
+            if (boxBtn) boxBtn.addEventListener('click', openBox);
+            if (openBtn) openBtn.addEventListener('click', openBox);
+            if (airplaneBtn) airplaneBtn.addEventListener('click', showPackaging);
+
+            updateGreeting();
+            setupDragAndDrop();
+
+            // Sofort mit Standard-54 starten, damit UI nie leer ist
+            state.cards = JSON.parse(JSON.stringify(DEFAULT_54_CARDS));
+            await loadState();
+
+            if (state.cards.length > 0) {
+                currentDailyIndex = Math.floor(Math.random() * state.cards.length);
+            }
+
+            renderAll();
+            switchTab('daily');
+
+            document.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('card-modal');
+                if (modal && !modal.classList.contains('hidden')) {
+                    if (e.key === 'Escape') forceCloseModal();
+                    if (e.key === 'ArrowRight') navigateModal(1);
+                    if (e.key === 'ArrowLeft') navigateModal(-1);
+                }
+            });
+        });
+
+        function updateGreeting() {
+            const hour = new Date().getHours();
+            let text = 'Schönen Feierabend';
+            if (hour < 12) text = 'Guten Morgen';
+            else if (hour < 17) text = 'Schönen Nachmittag';
+            else if (hour < 22) text = 'Schönen Feierabend';
+            else text = 'Ruhige Abendstunden';
+            const el = document.getElementById('greeting-text');
+            if (el) el.textContent = text;
+        }
+
+        // ============================================================
+        // NAVIGATION
+        // ============================================================
+        function switchTab(tabId) {
+            currentTab = tabId;
+            document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`tab-${tabId}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.className = `nav-btn px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5 ${
+                    active ? 'bg-forest text-cream shadow-sm' : 'text-forest-light hover:text-forest hover:bg-cream/60'
+                }`;
+            });
+
+            document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.className = `nav-btn-mobile flex flex-col items-center py-1.5 px-1 rounded-xl text-[11px] font-medium transition-colors ${
+                    active ? 'text-terracotta bg-sand/70 font-semibold' : 'text-forest-light'
+                }`;
+            });
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ============================================================
+        // RENDERING
+        // ============================================================
+        function renderAll() {
+            updateCounters();
+            renderPackagingBox();
+            renderDailyCard();
+            renderGallery();
+            renderInfoTab();
+            renderManageTab();
+            syncAiGeneratorUI();
+        }
+
+        function updateCounters() {
+            const total = state.cards.length;
+            const doneCount = state.cards.filter(c => doneIds.has(c.id)).length;
+            const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+            const badge = document.getElementById('header-done-badge');
+            if (badge) {
+                badge.innerHTML = `<i class="ph-bold ph-check-circle text-[#4f5b93]"></i><span>${doneCount} / ${total}</span>`;
+            }
+            const progressText = document.getElementById('daily-progress-text');
+            if (progressText) progressText.textContent = `${doneCount} von ${total} erledigt`;
+            const progressBar = document.getElementById('daily-progress-bar');
+            if (progressBar) progressBar.style.width = `${pct}%`;
+
+            const manageCountText = document.getElementById('manage-count-text');
+            if (manageCountText) manageCountText.textContent = `${total} Karten im Deck`;
+        }
+
+        function updateCounters() {
+            const total = state.cards.length;
+            const doneCount = state.cards.filter(c => doneIds.has(c.id)).length;
+            const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+            const badge = document.getElementById('header-done-badge');
+            if (badge) {
+                badge.innerHTML = `<i class="ph-bold ph-check-circle text-[#4f5b93]"></i><span>${doneCount} / ${total}</span>`;
+            }
+            const progressText = document.getElementById('daily-progress-text');
+            if (progressText) progressText.textContent = `${doneCount} von ${total} erledigt`;
+            const progressBar = document.getElementById('daily-progress-bar');
+            if (progressBar) progressBar.style.width = `${pct}%`;
+        }
+
+        function getCoverHTML() {
+            if (state.cover && state.cover.dataUrl) {
+                return `<img src="${state.cover.dataUrl}" alt="Deckblatt" class="w-full h-full object-cover">`;
+            }
+            return `
+                <div class="w-full h-full bg-[#26362E] text-cream flex flex-col items-center justify-between p-6 text-center relative">
+                    <div class="w-10 h-1 rounded-full bg-cream/20 mt-1"></div>
+                    <div class="flex flex-col items-center my-auto space-y-4">
+                        <div class="text-[10px] tracking-[0.25em] uppercase text-amber/90 font-semibold">54 Cards • Edition</div>
+                        <h3 class="font-serif text-3xl font-bold leading-[1.05] tracking-tight text-cream uppercase">
+                            Simple<br>Offline<br>Things
+                        </h3>
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream/10 border border-cream/20 text-[10px] font-semibold tracking-[0.16em] uppercase text-amber">
+                            <i class="ph-fill ph-airplane-tilt text-xs"></i>
+                            Airplane Mode On
+                        </div>
+                    </div>
+                    <div class="mb-2 text-[11px] text-cream/65 tracking-widest uppercase">Für Eric von Caro</div>
+                </div>
+            `;
+        }
+
+        function getInfoCardHTML() {
+            if (state.info && state.info.dataUrl) {
+                return `<img src="${state.info.dataUrl}" alt="Erklärungskarte" class="w-full h-full object-cover">`;
+            }
+            return `
+                <div class="w-full h-full card-gradient-default text-white flex flex-col items-center justify-between p-4 sm:p-5 text-center relative">
+                    <div class="absolute inset-2 border border-white/25 rounded-2xl pointer-events-none"></div>
+                    <div class="text-[9px] uppercase tracking-[0.2em] font-semibold opacity-90 relative z-10">Über dieses Deck</div>
+                    <div class="space-y-1.5 my-auto px-1.5 text-[9.5px] sm:text-[10px] leading-[1.35] opacity-95 overflow-y-auto no-scrollbar max-h-[82%] relative z-10">
+                        <p class="font-semibold">54 Karten. Für Dich, für das ganze Jahr und vor allem die dunkle Jahreszeit.</p>
+                        <p>Für die Nachmittage nach der Arbeit, wenn Du mal wieder etwas unternehmen willst, aber nicht weißt, was. Nicht am Handy hängen willst, nicht zocken möchtest, nicht vor dem Fernseher sitzen möchtest und Dich nicht nur dem Haushalt widmen willst.</p>
+                        <p>Sondern stattdessen einem deiner Hobbies nachgehst oder anderweitig den restlichen Tag verbringst. Eine gute Zeit für dich hast, neue Dinge entdeckst oder dich wieder für begeistern kannst.</p>
+                        <p>Die Karten sollen Dir helfen und Ideen geben, genau dafür, um deine Nachmittage abwechslungsreich zu verbringen, und wenn es nur eine Stunde ist. Schöne Momente zu haben außerhalb vom digital gesteuertem Leben und von Verpflichtungen, mehr vom Tag zu haben außer Arbeiten und um wieder mehr Dinge unter der Woche nur für dich zu unternehmen und zu erleben.</p>
+                    </div>
+                    <div class="font-serif italic text-xs sm:text-sm opacity-95 relative z-10">Für Eric von Caro</div>
+                </div>
+            `;
+        }
+
+        function getCardHTML(card, index) {
+            if (!card) return '';
+            if (card.dataUrl) {
+                return `<img src="${card.dataUrl}" alt="${escapeHtml(card.title || 'Karte')}" class="w-full h-full object-cover">`;
+            }
+            const icon = CATEGORY_ICONS[card.category] || 'ph-sparkle';
+            const isDone = doneIds.has(card.id);
+            return `
+                <div class="w-full h-full card-gradient-default flex flex-col justify-between p-6 sm:p-7 text-center relative text-white">
+                    <div class="absolute inset-3 border border-white/25 rounded-2xl pointer-events-none"></div>
+                    <div class="flex items-center justify-between text-[11px] uppercase tracking-widest opacity-90 relative z-10">
+                        <span class="font-semibold">#${card.num || index + 1}</span>
+                        <span class="inline-flex items-center gap-1 bg-white/15 px-2 py-0.5 rounded-full backdrop-blur-sm">
+                            <i class="ph ${icon}"></i>
+                            ${escapeHtml(card.category || 'Impuls')}
+                        </span>
+                    </div>
+                    <div class="relative z-10 flex flex-col items-center my-auto py-3">
+                        ${isDone ? `<div class="mb-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-semibold uppercase tracking-wider"><i class="ph-bold ph-check"></i> Erledigt</div>` : ''}
+                        <h3 class="font-serif text-2xl sm:text-[26px] font-bold leading-tight uppercase tracking-wide mb-4 drop-shadow-sm">${escapeHtml(card.title)}</h3>
+                        <p class="text-sm sm:text-[15px] leading-relaxed font-medium text-white/95 max-w-[260px]">${escapeHtml(card.text || '')}</p>
+                    </div>
+                    <div class="text-[10px] uppercase tracking-[0.2em] opacity-75 relative z-10 font-semibold">Simple Offline Things</div>
+                </div>
+            `;
+        }
+
+        function renderDailyCard() {
+            const backEl = document.getElementById('daily-card-back');
+            const frontEl = document.getElementById('daily-card-front');
+            const labelEl = document.getElementById('daily-card-label');
+            const wrapper = document.getElementById('daily-card-wrapper');
+            const flipBtnText = document.getElementById('flip-btn-text');
+            const doneBtn = document.getElementById('daily-done-btn');
+            const doneText = document.getElementById('daily-done-text');
+
+            if (!backEl || !frontEl || !wrapper) return;
+
+            if (state.cards.length === 0) {
+                backEl.innerHTML = getCoverHTML();
+                frontEl.innerHTML = `
+                    <div class="p-6 text-center text-forest-light">
+                        <i class="ph ph-cards text-4xl mb-2 text-terracotta"></i>
+                        <p class="font-medium text-forest">Noch keine Karten geladen</p>
+                        <p class="text-xs mt-1">Gehe zu „Verwalten“, um Karten zu laden.</p>
+                    </div>`;
+                if (labelEl) labelEl.textContent = '';
+                return;
+            }
+
+            if (currentDailyIndex === null || currentDailyIndex >= state.cards.length) {
+                currentDailyIndex = 0;
+            }
+
+            const card = state.cards[currentDailyIndex];
+            const isDone = doneIds.has(card.id);
+            const icon = CATEGORY_ICONS[card.category] || 'ph-sparkle';
+
+            backEl.innerHTML = `
+                <div class="w-full h-full card-gradient-front flex flex-col justify-between p-6 text-center text-white relative">
+                    <div class="absolute inset-3 border border-white/25 rounded-2xl pointer-events-none"></div>
+                    <div class="flex items-center justify-between text-[11px] uppercase tracking-widest opacity-85 relative z-10">
+                        <span class="font-semibold">#${card.num || currentDailyIndex + 1} / ${state.cards.length}</span>
+                        <span class="inline-flex items-center gap-1 bg-white/15 px-2 py-0.5 rounded-full">
+                            <i class="ph ${icon}"></i> ${escapeHtml(card.category || 'Impuls')}
+                        </span>
+                    </div>
+                    <div class="my-auto relative z-10 px-2">
+                        <div class="text-[11px] uppercase tracking-[0.2em] opacity-80 mb-3">Deine Karte heute</div>
+                        <h3 class="font-serif text-3xl font-bold uppercase leading-tight drop-shadow-sm">${escapeHtml(card.title)}</h3>
+                    </div>
+                    <div class="text-[11px] uppercase tracking-widest opacity-80 relative z-10 flex items-center justify-center gap-1.5">
+                        <i class="ph ph-hand-tap text-base"></i> Tippen für Beschreibung
+                    </div>
+                </div>
+            `;
+
+            frontEl.innerHTML = getCardHTML(card, currentDailyIndex);
+
+            if (isDailyFlipped) {
+                wrapper.classList.add('is-flipped');
+                if (labelEl) labelEl.textContent = `Karte ${currentDailyIndex + 1} von ${state.cards.length} • ${card.title}`;
+                if (flipBtnText) flipBtnText.textContent = 'Vorderseite';
+            } else {
+                wrapper.classList.remove('is-flipped');
+                if (labelEl) labelEl.textContent = 'Tippe auf die Karte für die Beschreibung';
+                if (flipBtnText) flipBtnText.textContent = 'Aufdecken';
+            }
+
+            if (doneBtn && doneText) {
+                if (isDone) {
+                    doneBtn.className = 'w-full py-2.5 px-5 rounded-2xl bg-[#4f5b93] text-white font-medium text-sm transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm';
+                    doneText.textContent = 'Erledigt ✓ (Tippen zum Rückgängig machen)';
+                } else {
+                    doneBtn.className = 'w-full py-2.5 px-5 rounded-2xl bg-white border border-sand hover:border-[#4f5b93] text-forest font-medium text-sm transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm';
+                    doneText.textContent = 'Als erledigt markieren';
+                }
+            }
+        }
+
+        function toggleDailyFlip() {
+            if (state.cards.length === 0) return;
+            isDailyFlipped = !isDailyFlipped;
+            renderDailyCard();
+        }
+
+        function drawRandomCard() {
+            if (state.cards.length === 0) {
+                showToast('Bitte lade zuerst mindestens eine Karte.', 'error');
+                return;
+            }
+            const wrapper = document.getElementById('daily-card-wrapper');
+            let nextIndex = Math.floor(Math.random() * state.cards.length);
+            if (state.cards.length > 1 && nextIndex === currentDailyIndex) {
+                nextIndex = (nextIndex + 1) % state.cards.length;
+            }
+
+            if (isDailyFlipped) {
+                isDailyFlipped = false;
+                if (wrapper) wrapper.classList.remove('is-flipped');
+                setTimeout(() => {
+                    currentDailyIndex = nextIndex;
+                    renderDailyCard();
+                    setTimeout(() => {
+                        isDailyFlipped = true;
+                        renderDailyCard();
+                    }, 180);
+                }, 260);
+            } else {
+                currentDailyIndex = nextIndex;
+                isDailyFlipped = true;
+                renderDailyCard();
+            }
+        }
+
+        function toggleCardDoneById(cardId) {
+            if (!cardId) return;
+            if (doneIds.has(cardId)) {
+                doneIds.delete(cardId);
+                showToast('Markierung entfernt.', 'info');
+            } else {
+                doneIds.add(cardId);
+                showToast('Stark! Karte als erledigt abgehakt.', 'success');
+            }
+            saveDoneState();
+            updateCounters();
+            renderDailyCard();
+            renderGallery();
+            if (modalMode === 'card') updateModalDoneBtn();
+        }
+
+        function toggleDailyDone() {
+            if (state.cards.length === 0) return;
+            toggleCardDoneById(state.cards[currentDailyIndex].id);
+        }
+
+        // TAB 2: GALERIE
+        function renderCategoryChips() {
+            const container = document.getElementById('category-chips');
+            if (!container) return;
+            container.innerHTML = CATEGORIES.map(cat => {
+                const active = cat === activeCategory;
+                return `<button type="button" onclick="setCategoryFilter('${cat}')" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all border ${
+                    active
+                        ? 'bg-[#4f5b93] text-white border-[#4f5b93] shadow-sm'
+                        : 'bg-white text-forest border-sand hover:border-[#4f5b93]/50'
+                }">${escapeHtml(cat)}</button>`;
+            }).join('');
+        }
+
+        function setCategoryFilter(cat) {
+            activeCategory = cat;
+            renderCategoryChips();
+            renderGallery();
+        }
+
+        function renderGallery() {
+            renderCategoryChips();
+            const grid = document.getElementById('gallery-grid');
+            if (!grid) return;
+            const searchInput = document.getElementById('gallery-search');
+            const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+            if (state.cards.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white/70 rounded-3xl p-10 text-center border border-sand">
+                        <i class="ph ph-cards text-4xl text-terracotta mb-2"></i>
+                        <p class="font-serif text-lg text-forest">Dein Deck ist noch leer</p>
+                        <button type="button" onclick="loadSampleCards()" class="mt-3 px-4 py-2 rounded-xl bg-terracotta text-white text-sm font-medium">Alle 54 Karten laden</button>
+                    </div>`;
+                return;
+            }
+
+            const filtered = state.cards
+                .map((card, idx) => ({ card, idx }))
+                .filter(({ card }) => {
+                    const matchCat = activeCategory === 'Alle' || card.category === activeCategory;
+                    const matchText = !query
+                        || (card.title && card.title.toLowerCase().includes(query))
+                        || (card.text && card.text.toLowerCase().includes(query))
+                        || (card.category && card.category.toLowerCase().includes(query));
+                    return matchCat && matchText;
+                });
+
+            const summary = document.getElementById('gallery-summary-text');
+            if (summary) summary.textContent = `${filtered.length} von ${state.cards.length} Karten angezeigt`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white/60 rounded-3xl p-8 text-center border border-sand text-forest-light">
+                        <i class="ph ph-magnifying-glass text-3xl mb-2 text-[#4f5b93]"></i>
+                        <p class="text-sm font-medium text-forest">Keine passende Karte gefunden.</p>
+                        <button type="button" onclick="resetGalleryFilters()" class="mt-2 text-xs underline text-[#4f5b93]">Filter zurücksetzen</button>
+                    </div>`;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(({ card, idx }) => {
+                const isDone = doneIds.has(card.id);
+                return `
+                    <button type="button" onclick="openCardModal(${idx})" class="group relative aspect-[2.5/3.5] rounded-2xl overflow-hidden card-shadow-sm bg-white border-2 ${isDone ? 'border-[#4f5b93]' : 'border-cream'} hover:border-terracotta transition-all hover:-translate-y-1 text-left focus:outline-none">
+                        ${card.dataUrl
+                            ? `<img src="${card.dataUrl}" alt="${escapeHtml(card.title || 'Karte')}" class="w-full h-full object-cover">`
+                            : `<div class="w-full h-full card-gradient-default flex flex-col justify-between p-3.5 text-center text-white relative">
+                                   <div class="flex items-center justify-between text-[10px] opacity-90">
+                                       <span class="font-semibold">#${card.num || idx + 1}</span>
+                                       ${isDone ? '<i class="ph-bold ph-check-circle text-sm text-white"></i>' : ''}
+                                   </div>
+                                   <div class="my-auto px-0.5">
+                                       <div class="font-serif text-sm sm:text-[15px] font-bold leading-tight uppercase">${escapeHtml(card.title)}</div>
+                                   </div>
+                                   <span class="text-[9px] uppercase tracking-wider opacity-85 truncate">${escapeHtml(card.category || 'Impuls')}</span>
+                               </div>`
+                        }
+                        ${card.dataUrl && isDone ? '<div class="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#4f5b93] text-white flex items-center justify-center shadow"><i class="ph-bold ph-check text-xs"></i></div>' : ''}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function resetGalleryFilters() {
+            const input = document.getElementById('gallery-search');
+            if (input) input.value = '';
+            setCategoryFilter('Alle');
+        }
+
+        // TAB 3: INFO
+        function renderInfoTab() {
+            const cover = document.getElementById('info-cover-container');
+            const info = document.getElementById('info-explanation-container');
+            if (cover) cover.innerHTML = getCoverHTML();
+            if (info) info.innerHTML = getInfoCardHTML();
+        }
+
+        // TAB 4: VERWALTEN
+        function renderManageTab() {
+            const coverPrev = document.getElementById('manage-cover-preview');
+            if (coverPrev) {
+                coverPrev.innerHTML = state.cover && state.cover.dataUrl
+                    ? `<img src="${state.cover.dataUrl}" class="w-full h-full object-cover">`
+                    : '<span class="text-[10px] leading-tight">Standard<br>Deckblatt</span>';
+            }
+
+            const infoPrev = document.getElementById('manage-info-preview');
+            if (infoPrev) {
+                infoPrev.innerHTML = state.info && state.info.dataUrl
+                    ? `<img src="${state.info.dataUrl}" class="w-full h-full object-cover">`
+                    : '<span class="text-[10px] leading-tight">Standard<br>Erklärung</span>';
+            }
+
+            const grid = document.getElementById('manage-cards-grid');
+            if (!grid) return;
+            if (state.cards.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center text-sm text-forest-light py-6">Noch keine Aktivitätskarten geladen.</div>';
+                return;
+            }
+
+            grid.innerHTML = state.cards.map((card, idx) => `
+                <div class="bg-white rounded-2xl p-2 border border-sand card-shadow-sm flex flex-col gap-2">
+                    <div class="relative aspect-[2.5/3.5] rounded-xl overflow-hidden bg-sand cursor-pointer" onclick="openCardModal(${idx})">
+                        ${card.dataUrl
+                            ? `<img src="${card.dataUrl}" class="w-full h-full object-cover">`
+                            : `<div class="w-full h-full card-gradient-default flex flex-col items-center justify-center p-2 text-center text-white">
+                                   <span class="font-serif text-[11px] font-bold leading-tight uppercase">${escapeHtml(card.title)}</span>
+                               </div>`
+                        }
+                        <span class="absolute top-1.5 left-1.5 bg-charcoal/70 text-white text-[10px] px-1.5 py-0.5 rounded-md">#${idx + 1}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-1 px-0.5">
+                        <div class="flex items-center gap-0.5">
+                            <button type="button" onclick="moveCard(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1 rounded-lg hover:bg-sand disabled:opacity-30 text-forest" title="Nach links">
+                                <i class="ph-bold ph-arrow-left text-xs"></i>
+                            </button>
+                            <button type="button" onclick="moveCard(${idx}, 1)" ${idx === state.cards.length - 1 ? 'disabled' : ''} class="p-1 rounded-lg hover:bg-sand disabled:opacity-30 text-forest" title="Nach rechts">
+                                <i class="ph-bold ph-arrow-right text-xs"></i>
+                            </button>
+                        </div>
+                        <button type="button" onclick="deleteCard(${idx})" class="p-1 rounded-lg hover:bg-red-50 text-red-600" title="Löschen">
+                            <i class="ph-bold ph-trash text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ============================================================
+        // KI-KARTENGENERATOR (Toggle + 'weitere Karte generieren')
+        // ============================================================
+        function toggleAiGenerator(enabled) {
+            isAiGeneratorEnabled = Boolean(enabled);
+            saveAiGeneratorState();
+            syncAiGeneratorUI();
+            showToast(
+                isAiGeneratorEnabled
+                    ? 'KI-Kartengenerator ist jetzt aktiv.'
+                    : 'KI-Kartengenerator deaktiviert.',
+                'info'
+            );
+        }
+
+        function syncAiGeneratorUI() {
+            const toggle = document.getElementById('ai-generator-toggle');
+            const controls = document.getElementById('ai-generator-controls');
+            const label = document.getElementById('ai-toggle-label');
+            const btn = document.getElementById('generate-next-card-btn');
+
+            if (toggle) toggle.checked = isAiGeneratorEnabled;
+            if (controls) controls.classList.toggle('hidden', !isAiGeneratorEnabled);
+            if (label) {
+                label.textContent = isAiGeneratorEnabled
+                    ? 'KI-Kartengenerator aktiv'
+                    : 'KI-Kartengenerator aus';
+            }
+            if (btn) {
+                btn.disabled = isGeneratingAiCard;
+                btn.classList.toggle('opacity-60', isGeneratingAiCard);
+                btn.classList.toggle('cursor-not-allowed', isGeneratingAiCard);
+            }
+        }
+
+        function normalizeCategory(rawCat) {
+            const validCategories = CATEGORIES.filter(c => c !== 'Alle');
+            if (!rawCat) return 'Draußen & Natur';
+            const exact = validCategories.find(c => c.toLowerCase() === String(rawCat).trim().toLowerCase());
+            if (exact) return exact;
+            const lower = String(rawCat).toLowerCase();
+            if (lower.includes('foto') || lower.includes('kreativ') || lower.includes('kunst') || lower.includes('bild')) return 'Foto & Kreativ';
+            if (lower.includes('musik') || lower.includes('hobby') || lower.includes('gitarre') || lower.includes('spiel')) return 'Musik & Hobby';
+            if (lower.includes('beweg') || lower.includes('sport') || lower.includes('lauf') || lower.includes('motorrad') || lower.includes('rad')) return 'Motorrad & Bewegung';
+            if (lower.includes('les') || lower.includes('küche') || lower.includes('koch') || lower.includes('buch') || lower.includes('zuhause')) return 'Zuhause & Lesen';
+            if (lower.includes('mind') || lower.includes('ruh') || lower.includes('atem') || lower.includes('yoga')) return 'Mindfulness';
+            return 'Draußen & Natur';
+        }
+
+        function pickLocalFallbackCard(topic) {
+            const existingTitles = new Set(state.cards.map(c => (c.title || '').trim().toLowerCase()));
+            const cleanTopic = (topic || '').trim().toLowerCase();
+
+            // Zuerst nach ungenutzten Ideen suchen, ggf. passend zum Wunsch-Stichwort
+            const unused = LOCAL_AI_IDEAS.filter(item => !existingTitles.has(item.title.toLowerCase()));
+            const pool = unused.length > 0 ? unused : LOCAL_AI_IDEAS;
+
+            let chosen = null;
+            if (cleanTopic) {
+                chosen = pool.find(item =>
+                    item.title.toLowerCase().includes(cleanTopic) ||
+                    item.text.toLowerCase().includes(cleanTopic) ||
+                    item.category.toLowerCase().includes(cleanTopic)
+                );
+            }
+            if (!chosen) {
+                chosen = pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            let finalTitle = chosen.title.toUpperCase();
+            if (existingTitles.has(finalTitle.toLowerCase())) {
+                finalTitle = `${finalTitle} #${state.cards.length + 1}`;
+            }
+
+            let finalText = chosen.text;
+            if (cleanTopic && !finalText.toLowerCase().includes(cleanTopic) && !finalTitle.toLowerCase().includes(cleanTopic)) {
+                finalText = `${finalText} (Idee mit Fokus auf: ${topic.trim()}.)`;
+            }
+
+            return {
+                title: finalTitle,
+                text: finalText,
+                category: normalizeCategory(chosen.category)
+            };
+        }
+
+        async function requestAiCardFromGemini(topic, existingTitles) {
+            const apiKey = '';
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = [
+                'Du erstellst einzelne, liebevolle Aktivitäts- und Impulskarten auf Deutsch für Eric (im Sinne von "Simple Offline Things - Airplane Mode On" von Caro).',
+                'Kontext: Nachmittage nach der Arbeit, besonders auch in der dunklen Jahreszeit. Weg vom Handy, Zocken, Fernseher oder nur Haushalt – hin zu Hobbys, kleinen Auszeiten, Bewegung, Kreativität, Lesen, Genuss oder bewusstem Abschalten ohne digitalen Druck.',
+                'Gib genau EINE neue Karte zurück, die sich inhaltlich klar von bereits vorhandenen Titeln unterscheidet.',
+                'Wähle eine passende Kategorie exakt aus dieser Liste: "Draußen & Natur", "Foto & Kreativ", "Musik & Hobby", "Motorrad & Bewegung", "Zuhause & Lesen", "Mindfulness".',
+                'Der Titel soll kurz, prägnant und in GROSSBUCHSTABEN sein (max. 4 Wörter). Der Text soll 1-2 motivierende, konkrete Sätze (Du-Form) umfassen.'
+            ].join(' ');
+
+            const userPrompt = topic
+                ? `Erstelle genau eine neue Feierabend-Karte zum Wunsch-Stichwort "${topic}". Vermeide diese bereits vorhandenen Titel: ${existingTitles.slice(-40).join(', ')}.`
+                : `Erstelle genau eine neue, abwechslungsreiche Feierabend-Karte (gerne auch passend für Nachmittage oder dunklere Jahreszeiten). Vermeide diese bereits vorhandenen Titel: ${existingTitles.slice(-40).join(', ')}.`;
+
+            const payload = {
+                contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            title: { type: 'STRING' },
+                            text: { type: 'STRING' },
+                            category: { type: 'STRING' }
+                        },
+                        required: ['title', 'text', 'category'],
+                        propertyOrdering: ['title', 'text', 'category']
+                    }
+                }
+            };
+
+            const delays = [1000, 2000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    const result = await response.json();
+                    const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!rawText) throw new Error('Leere Antwort');
+                    const parsed = JSON.parse(rawText);
+                    if (!parsed.title || !parsed.text) throw new Error('Unvollständige Karte');
+                    return {
+                        title: String(parsed.title).trim().toUpperCase(),
+                        text: String(parsed.text).trim(),
+                        category: normalizeCategory(parsed.category)
+                    };
+                } catch (err) {
+                    if (attempt < delays.length) {
+                        await new Promise(r => setTimeout(r, delays[attempt]));
+                    } else {
+                        throw err;
+                    }
+                }
+            }
+        }
+
+        async function generateNextAiCard() {
+            if (!isAiGeneratorEnabled) {
+                showToast('Bitte aktiviere zuerst den Schalter „KI-Kartengenerator aktiv“.', 'info');
+                return;
+            }
+            if (isGeneratingAiCard) return;
+
+            isGeneratingAiCard = true;
+            syncAiGeneratorUI();
+            showLoading('Generiere neue Feierabend-Karte...');
+
+            try {
+                const topicInput = document.getElementById('ai-topic-input');
+                const topic = topicInput ? topicInput.value.trim() : '';
+                const existingTitles = state.cards.map(c => (c.title || '').trim());
+                const existingSet = new Set(existingTitles.map(t => t.toLowerCase()));
+
+                let draft = null;
+                try {
+                    draft = await requestAiCardFromGemini(topic, existingTitles);
+                } catch (_apiErr) {
+                    // Zuverlässiger Fallback ohne Duplikate, wenn offline oder kein API-Key gesetzt ist
+                    draft = pickLocalFallbackCard(topic);
+                }
+
+                if (!draft || !draft.title || !draft.text) {
+                    draft = pickLocalFallbackCard(topic);
+                }
+
+                if (existingSet.has(draft.title.toLowerCase())) {
+                    draft.title = `${draft.title} II`;
+                }
+
+                const nextNum = state.cards.length + 1;
+                const newCard = {
+                    id: 'ai-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    num: nextNum,
+                    title: draft.title,
+                    text: draft.text,
+                    category: normalizeCategory(draft.category)
+                };
+
+                state.cards.push(newCard);
+                currentDailyIndex = state.cards.length - 1;
+                isDailyFlipped = true;
+
+                await saveState();
+                renderAll();
+                showToast(`Neue Karte #${nextNum} („${newCard.title}“) hinzugefügt!`, 'success');
+            } catch (err) {
+                showToast('Karte konnte gerade nicht erstellt werden.', 'error');
+            } finally {
+                hideLoading();
+                isGeneratingAiCard = false;
+                syncAiGeneratorUI();
+            }
+        }
+
+        // ============================================================
+        // BILD-UPLOAD, BACKUP & VERWALTUNG
+        // ============================================================
+        function compressImage(file, maxWidth = 900, quality = 0.82) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxWidth) {
+                            h = Math.round((h * maxWidth) / w);
+                            w = maxWidth;
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleSpecialUpload(event, type) {
+            const file = event.target.files[0];
+            if (!file) return;
+            showLoading('Bild wird gespeichert...');
+            try {
+                const dataUrl = await compressImage(file, 950, 0.85);
+                state[type] = { dataUrl, name: file.name };
+                await saveState();
+                renderAll();
+                showToast(type === 'cover' ? 'Deckblatt aktualisiert!' : 'Erklärungskarte aktualisiert!', 'success');
+            } catch (err) {
+                showToast('Bild konnte nicht geladen werden.', 'error');
+            } finally {
+                hideLoading();
+                event.target.value = '';
+            }
+        }
+
+        async function removeSpecialCard(type) {
+            state[type] = null;
+            await saveState();
+            renderAll();
+            showToast('Auf Standard zurückgesetzt.', 'info');
+        }
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+            if (!dropZone) return;
+            ['dragenter', 'dragover'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('drag-active');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('drag-active');
+                });
+            });
+            dropZone.addEventListener('drop', (e) => {
+                const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+                if (files.length > 0) processBulkFiles(files);
+            });
+        }
+
+        function handleBulkUpload(event) {
+            const files = Array.from(event.target.files).filter(f => f.type.startsWith('image/'));
+            if (files.length > 0) processBulkFiles(files);
+            event.target.value = '';
+        }
+
+        async function processBulkFiles(files) {
+            files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+            const onlySamples = state.cards.length > 0 && state.cards.every(c => !c.dataUrl);
+            if (onlySamples) state.cards = [];
+
+            const remaining = MAX_CARDS - state.cards.length;
+            if (remaining <= 0) {
+                showToast(`Du hast bereits alle ${MAX_CARDS} Karten voll!`, 'error');
+                return;
+            }
+
+            const filesToProcess = files.slice(0, remaining);
+            showLoading(`Verarbeite ${filesToProcess.length} Bilder...`);
+            try {
+                for (let i = 0; i < filesToProcess.length; i++) {
+                    const file = filesToProcess[i];
+                    const dataUrl = await compressImage(file, 900, 0.8);
+                    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+                    state.cards.push({
+                        id: 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                        num: state.cards.length + 1,
+                        title: cleanName,
+                        category: 'Draußen & Natur',
+                        dataUrl
+                    });
+                }
+                await saveState();
+                renderAll();
+                showToast(`${filesToProcess.length} Karte(n) erfolgreich hinzugefügt!`, 'success');
+            } catch (err) {
+                showToast('Fehler beim Verarbeiten der Bilder.', 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function moveCard(index, direction) {
+            const newIndex = index + direction;
+            if (newIndex < 0 || newIndex >= state.cards.length) return;
+            const temp = state.cards[index];
+            state.cards[index] = state.cards[newIndex];
+            state.cards[newIndex] = temp;
+            await saveState();
+            renderAll();
+        }
+
+        async function deleteCard(index) {
+            state.cards.splice(index, 1);
+            await saveState();
+            renderAll();
+            showToast('Karte entfernt.', 'info');
+        }
+
+        async function loadSampleCards() {
+            state.cards = JSON.parse(JSON.stringify(DEFAULT_54_CARDS));
+            currentDailyIndex = 0;
+            await saveState();
+            renderAll();
+            showToast('Alle 54 Standard-Karten geladen.', 'success');
+        }
+
+        function askClearAllCards() {
+            openConfirmModal(
+                'Alle Karten löschen?',
+                'Möchtest du wirklich alle aktuell geladenen Karten entfernen?',
+                async () => {
+                    state.cards = [];
+                    await saveState();
+                    renderAll();
+                    showToast('Karten wurden geleert.', 'info');
+                }
+            );
+        }
+
+        function exportDeck() {
+            const backup = {
+                app: 'Feierabend-Karten',
+                version: 2,
+                exportedAt: new Date().toISOString(),
+                data: state
+            };
+            const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `feierabend-karten-deck-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Deck als Datei exportiert!', 'success');
+        }
+
+        function importDeck(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            showLoading('Importiere Deck...');
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const newData = parsed.data || parsed;
+                    if (!Array.isArray(newData.cards)) throw new Error('Ungültiges Format');
+                    state = {
+                        cover: newData.cover || null,
+                        info: newData.info || null,
+                        cards: newData.cards.slice(0, MAX_CARDS)
+                    };
+                    currentDailyIndex = 0;
+                    isDailyFlipped = false;
+                    await saveState();
+                    renderAll();
+                    showToast(`Super! ${state.cards.length} Karten erfolgreich importiert.`, 'success');
+                } catch (err) {
+                    showToast('Die Datei konnte nicht gelesen werden.', 'error');
+                } finally {
+                    hideLoading();
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // ============================================================
+        // MODAL / LIGHTBOX
+        // ============================================================
+        function openCardModal(index) {
+            modalMode = 'card';
+            modalIndex = index;
+            updateModalContent();
+            const modal = document.getElementById('card-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openSpecialInModal(type) {
+            modalMode = type;
+            updateModalContent();
+            const modal = document.getElementById('card-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function showCoverInModal() {
+            openSpecialInModal('cover');
+        }
+
+        function openInfoCardTab() {
+            switchTab('info');
+            setTimeout(() => {
+                const el = document.getElementById('info-explanation-container');
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 120);
+        }
+
+        function drawRandomAndOpenModal() {
+            if (state.cards.length === 0) return;
+            openCardModal(Math.floor(Math.random() * state.cards.length));
+        }
+
+        function updateModalDoneBtn() {
+            const btn = document.getElementById('modal-done-btn');
+            const text = document.getElementById('modal-done-text');
+            if (!btn || !text) return;
+            if (modalMode !== 'card') {
+                btn.classList.add('hidden');
+                return;
+            }
+            btn.classList.remove('hidden');
+            const card = state.cards[modalIndex];
+            const isDone = card && doneIds.has(card.id);
+            if (isDone) {
+                btn.className = 'w-full py-2.5 px-4 rounded-xl bg-[#4f5b93] text-white border border-white/30 transition-all flex items-center justify-center gap-2 text-sm font-medium';
+                text.textContent = 'Erledigt ✓ (Rückgängig machen)';
+            } else {
+                btn.className = 'w-full py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 transition-all flex items-center justify-center gap-2 text-sm font-medium';
+                text.textContent = 'Als erledigt markieren';
+            }
+        }
+
+        function toggleModalDone() {
+            if (modalMode !== 'card' || modalIndex === null) return;
+            const card = state.cards[modalIndex];
+            if (card) toggleCardDoneById(card.id);
+        }
+
+        function updateModalContent() {
+            const content = document.getElementById('modal-card-content');
+            const title = document.getElementById('modal-card-title');
+            const prevBtn = document.getElementById('modal-prev-btn');
+            const nextBtn = document.getElementById('modal-next-btn');
+
+            if (modalMode === 'cover') {
+                content.innerHTML = getCoverHTML();
+                title.textContent = 'Deckblatt';
+                prevBtn.style.visibility = 'hidden';
+                nextBtn.style.visibility = 'hidden';
+            } else if (modalMode === 'info') {
+                content.innerHTML = getInfoCardHTML();
+                title.textContent = 'Erklärungskarte';
+                prevBtn.style.visibility = 'hidden';
+                nextBtn.style.visibility = 'hidden';
+            } else {
+                const card = state.cards[modalIndex];
+                content.innerHTML = getCardHTML(card, modalIndex);
+                title.textContent = `Karte ${modalIndex + 1} / ${state.cards.length}`;
+                prevBtn.style.visibility = state.cards.length > 1 ? 'visible' : 'hidden';
+                nextBtn.style.visibility = state.cards.length > 1 ? 'visible' : 'hidden';
+            }
+            updateModalDoneBtn();
+        }
+
+        function navigateModal(dir) {
+            if (modalMode !== 'card' || state.cards.length === 0) return;
+            modalIndex = (modalIndex + dir + state.cards.length) % state.cards.length;
+            updateModalContent();
+        }
+
+        function closeModal(event) {
+            if (event.target.id === 'card-modal') forceCloseModal();
+        }
+
+        function forceCloseModal() {
+            const modal = document.getElementById('card-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ============================================================
+        // UI HELPER
+        // ============================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-forest text-cream border-forest-light',
+                error: 'bg-red-700 text-white border-red-800',
+                info: 'bg-sand text-forest border-[#D6C7B2]'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg border text-sm font-medium flex items-center gap-2 animate-fade-in ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('confirm-ok-btn').onclick = () => {
+                closeConfirmModal();
+                if (confirmCallback) confirmCallback();
+            };
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showLoading(text) {
+            document.getElementById('loading-text').textContent = text;
+            const el = document.getElementById('loading-overlay');
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function hideLoading() {
+            const el = document.getElementById('loading-overlay');
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
